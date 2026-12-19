@@ -115,6 +115,46 @@ else
         try { using var pr = Process.Start(new ProcessStartInfo(exe, args) { RedirectStandardError = true, RedirectStandardOutput = true }); pr!.WaitForExit(); return pr.ExitCode == 0; }
         catch { return false; }
     }
+    var disc = Path.Combine(tmp, "Disque test");
+    Check(MediaFormats.DiscSource(tmp) == null, "un dossier ordinaire reste un dossier");
+    var bd = Directory.CreateDirectory(Path.Combine(disc, "BDMV"));
+    File.WriteAllText(Path.Combine(bd.FullName, "index.bdmv"), "");
+    Check(MediaFormats.DiscSource(bd.FullName) == "bd://longest/" + disc, "structure Blu-ray");
+    var dvd = Directory.CreateDirectory(Path.Combine(tmp, "VIDEO_TS"));
+    File.WriteAllText(Path.Combine(dvd.FullName, "VIDEO_TS.IFO"), "");
+    Check(MediaFormats.DiscSource(tmp) == "dvd:///" + tmp, "structure DVD");
+
+    using (var probe = new MpvPlayer(new MpvOptions { AudioOutput = false, VideoOutput = false, ResumePlayback = false }))
+    {
+        Check(probe.ApplyAudioSettings(true, "auto", true, true) && string.IsNullOrEmpty(probe.GetString("af"))
+            && string.IsNullOrEmpty(probe.GetString("audio-spdif")) && probe.GetString("audio-channels") == "auto",
+            "direct PCM sans filtre ni bitstream sur sortie ordinaire");
+        Check(probe.ApplyAudioSettings(true, "auto", false, true, true), "options HDMI reconnues");
+        var codecs = probe.GetString("audio-spdif") ?? "";
+        Check(codecs.Contains("truehd") && codecs.Contains("dts-hd") && codecs.Contains("eac3"), "flux HD demandés");
+        Check(probe.ApplyAudioSettings(false, "auto", false) && string.IsNullOrEmpty(probe.GetString("audio-spdif")), "repli PCM");
+        // Sortie nulle, sans récepteur physique. Le débit HDMI ne peut pas être validé ici.
+        string sample = Path.GetFullPath("tests/Audio/test-51.mka");
+        if (!File.Exists(sample)) sample = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../Audio/test-51.mka"));
+        if (!File.Exists(sample)) throw new FileNotFoundException(sample);
+        probe.SetString("audio-channels", "auto");
+        probe.Load(sample);
+        bool ready = SpinWait.SpinUntil(() => probe.GetLong("audio-params/channel-count") == 6 && probe.Position > 0.05, 7000);
+        Console.WriteLine("Décodage de contrôle : " + probe.GetString("audio-codec") + " / " + probe.GetString("audio-params/channels"));
+        Check(ready && probe.GetLong("audio-params/samplerate") == 48000, "TrueHD 5.1 décodé à 48 kHz");
+    }
+    using (var videoProbe = new MpvPlayer(new MpvOptions { AudioOutput = false, VideoOutput = false, HardwareDecoding = false, ResumePlayback = false }))
+    {
+        string clip = Path.GetFullPath("tests/Video/test-uhd-hdr10.mkv");
+        if (!File.Exists(clip)) clip = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../Video/test-uhd-hdr10.mkv"));
+        videoProbe.Load(clip);
+        bool frame = SpinWait.SpinUntil(() => videoProbe.GetLong("video-params/w") == 3840 && videoProbe.Position > 0.05, 12000);
+        var gamma = videoProbe.GetString("video-params/gamma");
+        var format = videoProbe.GetString("video-params/pixelformat");
+        Console.WriteLine($"UHD logiciel {videoProbe.GetLong("video-params/w")}x{videoProbe.GetLong("video-params/h")} {gamma} {format}");
+        Check(frame && videoProbe.GetLong("video-params/h") == 2160, "4K native en décodage logiciel");
+        Check((gamma is "pq" or "smpte2084") && format?.Contains("10") == true && videoProbe.GetString("video-params/primaries") == "bt.2020", "HEVC 10 bits HDR PQ BT.2020");
+    }
     // fichier audio de 3 s généré sans dépendance
     var wav = Path.Combine(tmp, "la440.wav");
     {
@@ -151,7 +191,7 @@ else
     Check(Val("Format du fichier").Contains("48 kHz") && Val("Format du fichier").Contains("16 bits entiers") && Val("Format du fichier").Contains("1 canal"),
           "infos : format du fichier (48 kHz, 16 bits, mono)");
     Check(Val("Envoyé à la carte son").Contains("kHz"), "infos : format envoyé à la carte son");
-    Check(Val("Traitements") == "aucun (signal intact)", "infos : aucun traitement par défaut");
+    Check(Val("Traitements") == "aucun filtre utilisateur", "infos : aucun traitement par défaut");
     Check(TechInfo.SampleFormat("floatp") == "32 bits flottants" && TechInfo.SampleFormat("s24") == "24 bits entiers", "infos : noms des formats d'échantillons");
     mpv.SetVolume(55); Thread.Sleep(150);
     Check(Math.Abs(mpv.Volume - 55) < 0.01, "mpv : volume");

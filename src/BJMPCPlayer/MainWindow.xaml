@@ -145,6 +145,7 @@
                             <MenuFlyoutItem Text="Ouvrir des fichiers…" Click="OpenFiles_Click">
                                 <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8E5;" /></MenuFlyoutItem.Icon>
                             </MenuFlyoutItem>
+                            <MenuFlyoutItem Text="Ouvrir un DVD ou Blu-ray…" Click="OpenDisc_Click" />
                             <MenuFlyoutItem Text="Ouvrir un dossier…" Click="OpenFolder_Click">
                                 <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B7;" /></MenuFlyoutItem.Icon>
                             </MenuFlyoutItem>

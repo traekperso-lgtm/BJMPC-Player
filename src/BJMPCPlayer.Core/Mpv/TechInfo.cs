@@ -23,14 +23,38 @@ public static class TechInfo
             _ => ao,
         }, ao == "wasapi");
         if (ao == "wasapi")
-            Add("Audio", "Mode", exclusiveWanted ? "Exclusif — la carte son reçoit le flux directement, sans le mélangeur de Windows"
+            Add("Audio", "Mode", exclusiveWanted ? "Exclusif demandé"
                                                  : "Partagé — passe par le mélangeur de Windows", true);
         Add("Audio", "Périphérique", DeviceName(p, S("audio-device")));
         Add("Audio", "Codec", Join(S("audio-codec"), Kbps(p.GetDouble("audio-bitrate"))));
         Add("Audio", "Format du fichier", AudioFormat(p, "audio-params"));
         Add("Audio", "Envoyé à la carte son", AudioFormat(p, "audio-out-params"), true);
+        var fmt = S("audio-out-params/format");
+        if (!string.IsNullOrEmpty(fmt))
+            Add("Audio", "Transport indiqué par mpv", fmt.StartsWith("spdif", StringComparison.OrdinalIgnoreCase)
+                ? "Flux compressé direct — vérifier le format sur l’ampli"
+                : "PCM — pas de bitstream compressé", true);
+        if (!string.IsNullOrWhiteSpace(S("audio-spdif")))
+            Add("Audio", "Transmission demandée", S("audio-spdif"));
+        Add("Audio", "Volume logiciel", $"{p.Volume:0.##} % · vitesse {p.Speed:0.##}×");
+        if (fmt != null && !fmt.StartsWith("spdif", StringComparison.OrdinalIgnoreCase))
+        {
+            var observations = new List<string>();
+            foreach (var (prop, label) in new[] { ("samplerate", "fréquence"), ("channels", "canaux"), ("format", "format numérique") })
+            {
+                var before = S("audio-params/" + prop);
+                var after = S("audio-out-params/" + prop);
+                if (before == null || after == null) observations.Add(label + " non vérifié");
+                else if (before != after) observations.Add($"{label} {before} → {after}");
+            }
+            if (Math.Abs(p.Volume - 100) > 0.001) observations.Add("gain logiciel non neutre");
+            if (Math.Abs(p.Speed - 1) > 0.001) observations.Add("vitesse modifiée");
+            if (!exclusiveWanted) observations.Add("mode partagé");
+            if (!string.IsNullOrEmpty(S("af"))) observations.Add("filtre audio");
+            Add("Audio", "Écarts PCM", observations.Count == 0 ? "Aucun écart déclaré par mpv. Matériel non vérifié." : string.Join(" · ", observations), true);
+        }
         var af = S("af");
-        Add("Audio", "Traitements", string.IsNullOrEmpty(af) ? "aucun (signal intact)" : af.Contains("dynaudnorm") ? "égalisation du volume" : af);
+        Add("Audio", "Traitements", string.IsNullOrEmpty(af) ? "aucun filtre utilisateur" : af.Contains("dynaudnorm") ? "égalisation du volume" : af);
 
         // ---- Vidéo
         if (p.HasVideo())
@@ -41,6 +65,18 @@ public static class TechInfo
             Add("Vidéo", "Codec", Join(S("video-codec"), Kbps(p.GetDouble("video-bitrate"))));
             var w = p.GetLong("video-params/w"); var h = p.GetLong("video-params/h");
             Add("Vidéo", "Image", w > 0 ? Join($"{w}×{h}", S("video-params/pixelformat"), S("video-params/primaries"), S("video-params/gamma")) : null);
+            string Signal(string? gamma) => gamma switch
+            {
+                "pq" or "smpte2084" => "HDR PQ",
+                "hlg" or "arib-std-b67" => "HDR HLG",
+                null or "" or "unknown" => "non communiqué",
+                _ => gamma
+            };
+            Add("Vidéo", "Signal source", Signal(S("video-params/gamma")));
+            Add("Vidéo", "Cible du rendu mpv", Join(Signal(S("video-target-params/gamma")), S("video-target-params/primaries")));
+            var sw = p.GetLong("osd-dimensions/w");
+            var sh = p.GetLong("osd-dimensions/h");
+            if (sw > 0 && sh > 0) Add("Vidéo", "Surface de rendu", $"{sw}×{sh} pixels");
             var fps = p.GetDouble("container-fps");
             Add("Vidéo", "Images/s", fps > 0 ? fps.Value.ToString("0.###", CultureInfo.InvariantCulture) : null);
             var dropped = (p.GetLong("frame-drop-count") ?? 0) + (p.GetLong("decoder-frame-drop-count") ?? 0);
@@ -75,7 +111,7 @@ public static class TechInfo
         "s32" or "s32p" => "32 bits entiers",
         "float" or "floatp" => "32 bits flottants",
         "double" or "doublep" => "64 bits flottants",
-        _ when f.StartsWith("spdif") => "bitstream S/PDIF (" + f + ")",
+        _ when f.StartsWith("spdif") => "bitstream numérique (" + f + ")",
         _ => f,
     };
 

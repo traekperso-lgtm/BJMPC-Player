@@ -1,5 +1,27 @@
 # BJMPC Player
 
+## Mode direct • branche de test
+
+La même politique audio s’applique aux fichiers, radios, flux réseau et disques lisibles. Le mode direct demande WASAPI exclusif, laisse le taux d’échantillonnage à la source, privilégie la disposition native des canaux et désactive la normalisation. Le lecteur ne relève jamais le volume automatiquement. Le mode partagé de secours, les conversions du pilote et le Bluetooth peuvent modifier la restitution. Vérifier les écarts avec I.
+
+### 4K et HDR
+
+Le décodeur conserve les dimensions de la source. Pour un affichage UHD à taille native, choisir 3840 × 2160 dans Windows sur un écran compatible, puis le plein écran. Le décodage utilise le GPU quand il est compatible et peut revenir au CPU en cas d’erreur. Désactiver le décodage matériel permet de tester le CPU seul. Surveillez les images perdues avec I.
+
+Le rendu automatique tient compte de l’écran. Activez le HDR dans Windows pour un écran HDR et comparez la cible de mpv et l’indication de l’écran. Un écran SDR reste SDR. La mire synthétique HEVC Main 10 à 5 images/s dans tests/Video valide la résolution et les métadonnées PQ en sortie de décodage uniquement. Elle ne mesure pas les performances à 24 ou 60 images/s.
+
+### Cas particulier d’un ampli HDMI
+
+Dans Windows, choisir le récepteur HDMI. Fermer Spatial3D et arrêter les autres lectures. Baisser le volume sur l’ampli avant de commencer, car le réglage logiciel peut être sans effet en bitstream. Dans les paramètres audio du lecteur, activer Mode direct puis la transmission des flux codés pour ce périphérique. Rouvrir le média, choisir sa piste originale et laisser la vitesse à 1×. Le mode est facultatif et la normalisation est désactivée lors de son activation.
+
+- AC-3, E-AC-3, TrueHD et DTS-HD sont proposés en transmission directe. Pour les extensions Atmos et DTS:X, vérifier impérativement le décodage sur l'ampli. Le lecteur ne reconstruit pas les objets d'une piste déjà décodée.
+- Le LPCM reste du PCM. Pour éviter l'atténuation ou l'amplification logicielle, régler manuellement le volume du lecteur à 100 % après avoir baissé celui de l'ampli. La touche I permet de comparer canaux, fréquence et format. Un mode exclusif demandé ne prouve pas une restitution bit à bit.
+- Si l’exclusif est refusé, contrôler la sortie, le volume et rouvrir le média. Désactiver le mode HDMI pour retrouver le décodage standard.
+- Dans le menu, choisir Ouvrir un DVD ou Blu-ray et sélectionner la racine d'un disque lisible, VIDEO_TS ou BDMV. Utilise le titre le plus long. La lecture d’un disque UHD dépend aussi du lecteur optique et de la prise en charge vidéo. Aucun déchiffrement de disque protégé n’est ajouté.
+
+Le test tests/Audio/test-51.mka contient deux secondes de silence synthétique encodées avec FFmpeg (anullsrc, 48 kHz, 5.1, truehd). Il valide le décodage logiciel avec une sortie nulle. Il ne valide ni le transport HDMI ni les métadonnées objet.
+
+
 **Lecteur multimédia moderne pour Windows 10/11** — BJMPC Informatique
 
 Le design du Lecteur multimédia de Windows 11 (WinUI 3, effet Mica, thème clair/sombre), le moteur de
@@ -28,8 +50,7 @@ Pour en faire le lecteur par défaut : clic droit sur un film > Ouvrir avec > BJ
 - **Vidéo** : décodage par la carte graphique (H.264, HEVC, AV1, VP9…), rendu Direct3D 11,
   plein écran (F11 ou double-clic), **mini-lecteur** toujours au premier plan.
 - **Audio WASAPI** : le lecteur ne gère pas le choix de la sortie, il joue sur **celle de Windows**
-  (icône haut-parleur de la barre des tâches) et la suit quand elle change. **Mode exclusif** (bit à
-  bit, sans le mélangeur de Windows) proposé **seulement si la carte son est libre** : si elle est
+  (icône haut-parleur de la barre des tâches) et la suit quand elle change. **Mode exclusif** (sans le mélangeur de Windows) proposé **seulement si la carte son est libre** : si elle est
   déjà utilisée (Spatial3D actif, sortie VB-Cable, autre application qui joue dessus), le lecteur
   envoie le son sur la sortie en cours, en mode partagé, sans couper personne ; si la carte est prise
   pendant une lecture en exclusif, il la rend aussitôt. Égalisation du volume.

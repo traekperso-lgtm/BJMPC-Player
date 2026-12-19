@@ -17,6 +17,8 @@ public sealed class MpvOptions
     public string? WatchLaterDirectory { get; set; }
     public string SubtitleLanguages { get; set; } = "fr,fre,fra,en,eng";
     public string AudioLanguages { get; set; } = "fr,fre,fra";
+    public bool DirectAudio { get; set; }
+    public bool HdmiDirect { get; set; }
     public bool NormalizeVolume { get; set; }
     public double Volume { get; set; } = 80;
 }
@@ -95,9 +97,20 @@ public sealed class MpvPlayer : IDisposable
         }
         Opt("vo", o.VideoOutput ? "gpu-next,gpu,direct3d" : "null");
         Opt("hwdec", o.HardwareDecoding ? "auto-safe" : "no");
+        // Conserver la résolution du décodeur. Le rendu adapte seulement l’image à la surface.
+        Opt("hwdec-software-fallback", "yes");
+        Opt("target-colorspace-hint", "auto");
+        Opt("tone-mapping", "auto");
+        if (OperatingSystem.IsWindows()) Opt("d3d11-output-format", "auto");
         Opt("ao", o.AudioOutput ? (OperatingSystem.IsWindows() ? "wasapi" : "") : "null");
         Opt("audio-exclusive", o.Exclusive ? "yes" : "no");
         Opt("audio-device", string.IsNullOrEmpty(o.AudioDevice) ? "auto" : o.AudioDevice);
+        if (o.DirectAudio)
+        {
+            Opt("replaygain", "no");
+            if (o.Exclusive) Opt("audio-channels", "auto");
+            if (o.Exclusive && o.HdmiDirect) Opt("audio-spdif", HdmiCodecs);
+        }
         Opt("volume-max", "150");
         Opt("volume", o.Volume.ToString(CultureInfo.InvariantCulture));
         Opt("slang", o.SubtitleLanguages);
@@ -112,7 +125,7 @@ public sealed class MpvPlayer : IDisposable
             Directory.CreateDirectory(o.WatchLaterDirectory);
             Opt("watch-later-dir", o.WatchLaterDirectory);
         }
-        if (o.NormalizeVolume) Opt("af", NormalizeFilter);
+        if (o.NormalizeVolume && !o.DirectAudio) Opt("af", NormalizeFilter);
 
         int r = LibMpv.mpv_initialize(_ctx);
         if (r < 0) throw new InvalidOperationException("libmpv : initialisation impossible (" + LibMpv.ErrorString(r) + ")");
@@ -163,12 +176,18 @@ public sealed class MpvPlayer : IDisposable
     /// <summary>Associe une touche ou un geste souris de la fenêtre vidéo à un message pour l'application.</summary>
     public void BindToMessage(string key, string message) => Command("keybind", key, "script-message bjmpc " + message);
 
-    public void ApplyAudioSettings(bool exclusive, string device, bool normalize)
+    public const string HdmiCodecs = "ac3,eac3,dts-hd,truehd";
+
+    public bool ApplyAudioSettings(bool exclusive, string device, bool normalize, bool directAudio = false, bool hdmiDirect = false)
     {
-        SetString("audio-exclusive", exclusive ? "yes" : "no");
-        SetString("audio-device", string.IsNullOrEmpty(device) ? "auto" : device);
-        SetString("af", normalize ? NormalizeFilter : "");
+        bool ok = SetString("audio-exclusive", exclusive ? "yes" : "no") >= 0;
+        ok &= SetString("audio-device", string.IsNullOrEmpty(device) ? "auto" : device) >= 0;
+        ok &= SetString("af", normalize && !directAudio ? NormalizeFilter : "") >= 0;
+        if (directAudio) ok &= SetString("replaygain", "no") >= 0;
+        ok &= SetString("audio-channels", exclusive && directAudio ? "auto" : "auto-safe") >= 0;
+        ok &= SetString("audio-spdif", ok && exclusive && directAudio && hdmiDirect ? HdmiCodecs : "") >= 0;
         Command("ao-reload");
+        return ok;
     }
 
     public void SetHardwareDecoding(bool on) => SetString("hwdec", on ? "auto-safe" : "no");
