@@ -149,6 +149,19 @@ public sealed partial class MainWindow : Window
         if (enqueue) Player.Enqueue(paths); else Player.Play(paths);
     }
 
+    private async void OpenDisc_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var root = await PickFolderPathAsync();
+            if (string.IsNullOrEmpty(root)) return;
+            var url = await Task.Run(() => MediaFormats.DiscSource(root));
+            if (url == null) { ShowError("Sélectionnez la racine du disque, BDMV ou VIDEO_TS."); return; }
+            Player.PlayItems(new[] { new QueueItem(url, url.StartsWith("bd:") ? "Blu-ray" : "DVD") });
+        }
+        catch (Exception ex) { ShowError($"Disque indisponible — {ex.Message}"); }
+    }
+
     public async Task OpenFolderAsync()
     {
         var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.MusicLibrary };

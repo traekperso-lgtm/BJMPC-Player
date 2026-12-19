@@ -1,5 +1,17 @@
 # BJMPC Player
 
+## Essai HDMI cinéma • branche de test
+
+Dans Windows, choisir le récepteur HDMI. Fermer Spatial3D et arrêter les autres lectures. Baisser le volume sur l’ampli avant de commencer, car le réglage logiciel peut être sans effet en bitstream. Dans les paramètres audio du lecteur, activer WASAPI exclusif et Ampli HDMI. Rouvrir le média, choisir sa piste originale et laisser la vitesse à 1×. Le mode est facultatif et la normalisation est désactivée lors de son activation.
+
+- AC-3, E-AC-3, TrueHD et DTS-HD sont proposés en transmission directe. Pour les extensions Atmos et DTS:X, vérifier impérativement le décodage sur l'ampli. Le lecteur ne reconstruit pas les objets d'une piste déjà décodée.
+- Le LPCM reste du PCM. Pour éviter l'atténuation ou l'amplification logicielle, régler manuellement le volume du lecteur à 100 % après avoir baissé celui de l'ampli. La touche I permet de comparer canaux, fréquence et format. Un mode exclusif demandé ne prouve pas une restitution bit à bit.
+- Si l’exclusif est refusé, contrôler la sortie, le volume et rouvrir le média. Désactiver le mode HDMI pour retrouver le décodage standard.
+- Dans le menu, choisir Ouvrir un DVD ou Blu-ray et sélectionner la racine d'un disque lisible, VIDEO_TS ou BDMV. Utilise le titre le plus long. La lecture d’un disque UHD dépend aussi du lecteur optique et de la prise en charge vidéo. Aucun déchiffrement de disque protégé n’est ajouté.
+
+Le test tests/Audio/test-51.mka contient deux secondes de silence synthétique encodées avec FFmpeg (anullsrc, 48 kHz, 5.1, truehd). Il valide le décodage logiciel avec une sortie nulle. Il ne valide ni le transport HDMI ni les métadonnées objet.
+
+
 **Lecteur multimédia moderne pour Windows 10/11** — BJMPC Informatique
 
 Le design du Lecteur multimédia de Windows 11 (WinUI 3, effet Mica, thème clair/sombre), le moteur de

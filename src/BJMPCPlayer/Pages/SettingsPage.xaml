@@ -21,10 +21,16 @@
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Text="Mode exclusif WASAPI" />
-                        <TextBlock Text="Le lecteur parle directement à la carte son, sans le mélangeur de Windows : son bit à bit, latence minimale. Les autres applications ne peuvent plus utiliser la carte pendant la lecture. Proposé seulement quand la carte son est libre." Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" TextWrapping="Wrap" />
+                        <TextBlock Text="Le lecteur parle directement à la carte son, sans le mélangeur de Windows : le format dépend de la sortie et du média. Les autres applications ne peuvent plus utiliser la carte pendant la lecture. Proposé seulement quand la carte son est libre." Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" TextWrapping="Wrap" />
                     </StackPanel>
                     <ToggleSwitch x:Name="ExclusiveSwitch" Grid.Column="1" Toggled="Audio_Toggled" />
                 </Grid>
+            </Border>
+            <Border Style="{StaticResource CardBorder}">
+                <StackPanel Spacing="6">
+                    <ToggleSwitch x:Name="HdmiSwitch" Header="Ampli HDMI — flux direct" Toggled="Audio_Toggled" />
+                    <TextBlock Text="Baissez le volume de l’ampli avant activation. Activez le mode exclusif et choisissez la sortie HDMI dans Windows. TrueHD, DTS-HD, AC-3 et E-AC-3 sont transmis si possible. Le LPCM reste en PCM. Rouvrez le média puis vérifiez la touche I et l’afficheur de l’ampli." Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+                </StackPanel>
             </Border>
             <Border x:Name="ExclusiveBusyCard" Style="{StaticResource CardBorder}" Visibility="Collapsed">
                 <StackPanel>

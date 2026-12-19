@@ -24,6 +24,18 @@ public static class MediaFormats
 
     public static readonly HashSet<string> Playlists = new(StringComparer.OrdinalIgnoreCase) { ".m3u", ".m3u8", ".pls" };
 
+    public static string? DiscSource(string directory)
+    {
+        var root = new DirectoryInfo(directory);
+        if (root.Name.Equals("BDMV", StringComparison.OrdinalIgnoreCase) ||
+            root.Name.Equals("VIDEO_TS", StringComparison.OrdinalIgnoreCase))
+            root = root.Parent ?? root;
+        string path = root.FullName;
+        if (File.Exists(Path.Combine(path, "BDMV", "index.bdmv"))) return "bd://longest/" + path;
+        if (File.Exists(Path.Combine(path, "VIDEO_TS", "VIDEO_TS.IFO"))) return "dvd:///" + path;
+        return null;
+    }
+
     public static bool IsAudio(string path) => Audio.Contains(Path.GetExtension(path));
     public static bool IsVideo(string path) => Video.Contains(Path.GetExtension(path));
     public static bool IsMedia(string path) => IsAudio(path) || IsVideo(path);

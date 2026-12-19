@@ -94,7 +94,7 @@ public sealed class PlayerService : INotifyPropertyChanged
             }
             else if (!isExclusive && EffectiveExclusive && allowUpgrade)
             {
-                Mpv.ApplyAudioSettings(true, AudioDevice, Settings.NormalizeVolume);
+                Mpv.ApplyAudioSettings(true, AudioDevice, Settings.NormalizeVolume, Settings.HdmiDirect);
             }
         }
         finally { _checkingOutput = false; }
@@ -162,6 +162,7 @@ public sealed class PlayerService : INotifyPropertyChanged
                 SubtitleLanguages = Settings.SubtitleLanguages,
                 AudioLanguages = Settings.AudioLanguages,
                 NormalizeVolume = Settings.NormalizeVolume,
+                HdmiDirect = Settings.HdmiDirect,
                 Volume = Settings.Volume,
             });
         }
@@ -327,7 +328,8 @@ public sealed class PlayerService : INotifyPropertyChanged
     public void ApplyAudioSettings()
     {
         _exclusiveRefused = false;                // nouvel essai demandé par l'utilisateur
-        Mpv?.ApplyAudioSettings(EffectiveExclusive, AudioDevice, Settings.NormalizeVolume);
+        if (Mpv?.ApplyAudioSettings(EffectiveExclusive, AudioDevice, Settings.NormalizeVolume, Settings.HdmiDirect) == false)
+            Notice?.Invoke("Options audio refusées par le moteur. Vérifiez la sortie avec la touche I.");
         Settings.Save();
         _ = CheckAudioOutputAsync();
     }
@@ -382,7 +384,7 @@ public sealed class PlayerService : INotifyPropertyChanged
         _ = RefreshOutputAsync(allowUpgrade: true);   // nouveau morceau : exclusif repris si la carte est libre
         Mpv.Load(item.Path);
         Mpv.Play();
-        if (!MediaFormats.IsUrl(item.Path)) Settings.AddRecent(item.Path);
+        if (!MediaFormats.IsUrl(item.Path) && !item.Path.StartsWith("bd://") && !item.Path.StartsWith("dvd://")) Settings.AddRecent(item.Path);
     }
 
     /// <summary>Mémorise la position des vidéos longues (reprise au prochain lancement).</summary>

@@ -22,7 +22,10 @@ public sealed partial class SettingsPage : Page
         ExclusiveSwitch.IsOn = s.ExclusiveAudio;
         RefreshAudioOutput();
         _p.PropertyChanged += Player_PropertyChanged;
-        NormalizeSwitch.IsOn = s.NormalizeVolume;
+        HdmiSwitch.IsOn = s.HdmiDirect;
+        HdmiSwitch.IsEnabled = HdmiSwitch.IsOn || (ExclusiveSwitch.IsOn && _p.ExclusiveAvailable);
+        NormalizeSwitch.IsOn = s.NormalizeVolume && !s.HdmiDirect;
+        NormalizeSwitch.IsEnabled = !s.HdmiDirect;
         HwdecSwitch.IsOn = s.HardwareDecoding;
         ResumeSwitch.IsOn = s.ResumePlayback;
         AudioLangBox.Text = s.AudioLanguages;
@@ -58,6 +61,7 @@ public sealed partial class SettingsPage : Page
         OutputText.Text = (string.IsNullOrEmpty(_p.OutputName) ? "La sortie par défaut de Windows" : $"« {_p.OutputName} », la sortie de Windows")
             + " : changez-la dans Windows (icône haut-parleur de la barre des tâches), le lecteur la suit.";
         var reason = _p.ExclusiveBlockedReason;
+        HdmiSwitch.IsEnabled = HdmiSwitch.IsOn || (ExclusiveSwitch.IsOn && reason == null);
         ExclusiveCard.Visibility = reason == null ? Visibility.Visible : Visibility.Collapsed;
         ExclusiveBusyCard.Visibility = reason == null ? Visibility.Collapsed : Visibility.Visible;
         if (reason != null)
@@ -68,6 +72,13 @@ public sealed partial class SettingsPage : Page
     private void Audio_Toggled(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
+        _loading = true;
+        if (!ExclusiveSwitch.IsOn) HdmiSwitch.IsOn = false;
+        if (HdmiSwitch.IsOn) NormalizeSwitch.IsOn = false;
+        NormalizeSwitch.IsEnabled = !HdmiSwitch.IsOn;
+        HdmiSwitch.IsEnabled = HdmiSwitch.IsOn || (ExclusiveSwitch.IsOn && _p.ExclusiveAvailable);
+        _loading = false;
+        _p.Settings.HdmiDirect = HdmiSwitch.IsOn;
         _p.Settings.ExclusiveAudio = ExclusiveSwitch.IsOn;
         _p.Settings.NormalizeVolume = NormalizeSwitch.IsOn;
         _p.ApplyAudioSettings();

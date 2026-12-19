@@ -23,14 +23,22 @@ public static class TechInfo
             _ => ao,
         }, ao == "wasapi");
         if (ao == "wasapi")
-            Add("Audio", "Mode", exclusiveWanted ? "Exclusif — la carte son reçoit le flux directement, sans le mélangeur de Windows"
+            Add("Audio", "Mode", exclusiveWanted ? "Exclusif demandé"
                                                  : "Partagé — passe par le mélangeur de Windows", true);
         Add("Audio", "Périphérique", DeviceName(p, S("audio-device")));
         Add("Audio", "Codec", Join(S("audio-codec"), Kbps(p.GetDouble("audio-bitrate"))));
         Add("Audio", "Format du fichier", AudioFormat(p, "audio-params"));
         Add("Audio", "Envoyé à la carte son", AudioFormat(p, "audio-out-params"), true);
+        var fmt = S("audio-out-params/format");
+        if (!string.IsNullOrEmpty(fmt))
+            Add("Audio", "Transport indiqué par mpv", fmt.StartsWith("spdif", StringComparison.OrdinalIgnoreCase)
+                ? "Flux compressé direct — vérifier le format sur l’ampli"
+                : "PCM — pas de bitstream compressé", true);
+        if (!string.IsNullOrWhiteSpace(S("audio-spdif")))
+            Add("Audio", "Transmission demandée", S("audio-spdif"));
+        Add("Audio", "Volume logiciel", $"{p.Volume:0.##} % · vitesse {p.Speed:0.##}×");
         var af = S("af");
-        Add("Audio", "Traitements", string.IsNullOrEmpty(af) ? "aucun (signal intact)" : af.Contains("dynaudnorm") ? "égalisation du volume" : af);
+        Add("Audio", "Traitements", string.IsNullOrEmpty(af) ? "aucun filtre utilisateur" : af.Contains("dynaudnorm") ? "égalisation du volume" : af);
 
         // ---- Vidéo
         if (p.HasVideo())
@@ -75,7 +83,7 @@ public static class TechInfo
         "s32" or "s32p" => "32 bits entiers",
         "float" or "floatp" => "32 bits flottants",
         "double" or "doublep" => "64 bits flottants",
-        _ when f.StartsWith("spdif") => "bitstream S/PDIF (" + f + ")",
+        _ when f.StartsWith("spdif") => "bitstream numérique (" + f + ")",
         _ => f,
     };
 

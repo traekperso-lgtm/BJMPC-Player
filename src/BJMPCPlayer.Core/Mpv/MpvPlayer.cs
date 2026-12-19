@@ -17,6 +17,7 @@ public sealed class MpvOptions
     public string? WatchLaterDirectory { get; set; }
     public string SubtitleLanguages { get; set; } = "fr,fre,fra,en,eng";
     public string AudioLanguages { get; set; } = "fr,fre,fra";
+    public bool HdmiDirect { get; set; }
     public bool NormalizeVolume { get; set; }
     public double Volume { get; set; } = 80;
 }
@@ -98,6 +99,11 @@ public sealed class MpvPlayer : IDisposable
         Opt("ao", o.AudioOutput ? (OperatingSystem.IsWindows() ? "wasapi" : "") : "null");
         Opt("audio-exclusive", o.Exclusive ? "yes" : "no");
         Opt("audio-device", string.IsNullOrEmpty(o.AudioDevice) ? "auto" : o.AudioDevice);
+        if (o.HdmiDirect && o.Exclusive)
+        {
+            Opt("audio-channels", "auto");
+            Opt("audio-spdif", HdmiCodecs);
+        }
         Opt("volume-max", "150");
         Opt("volume", o.Volume.ToString(CultureInfo.InvariantCulture));
         Opt("slang", o.SubtitleLanguages);
@@ -112,7 +118,7 @@ public sealed class MpvPlayer : IDisposable
             Directory.CreateDirectory(o.WatchLaterDirectory);
             Opt("watch-later-dir", o.WatchLaterDirectory);
         }
-        if (o.NormalizeVolume) Opt("af", NormalizeFilter);
+        if (o.NormalizeVolume && !o.HdmiDirect) Opt("af", NormalizeFilter);
 
         int r = LibMpv.mpv_initialize(_ctx);
         if (r < 0) throw new InvalidOperationException("libmpv : initialisation impossible (" + LibMpv.ErrorString(r) + ")");
@@ -163,12 +169,18 @@ public sealed class MpvPlayer : IDisposable
     /// <summary>Associe une touche ou un geste souris de la fenêtre vidéo à un message pour l'application.</summary>
     public void BindToMessage(string key, string message) => Command("keybind", key, "script-message bjmpc " + message);
 
-    public void ApplyAudioSettings(bool exclusive, string device, bool normalize)
+    public const string HdmiCodecs = "ac3,eac3,dts-hd,truehd";
+
+    public bool ApplyAudioSettings(bool exclusive, string device, bool normalize, bool hdmiDirect = false)
     {
         SetString("audio-exclusive", exclusive ? "yes" : "no");
         SetString("audio-device", string.IsNullOrEmpty(device) ? "auto" : device);
-        SetString("af", normalize ? NormalizeFilter : "");
+        bool direct = exclusive && hdmiDirect;
+        bool ok = SetString("af", normalize && !hdmiDirect ? NormalizeFilter : "") >= 0;
+        ok &= SetString("audio-channels", direct ? "auto" : "auto-safe") >= 0;
+        ok &= SetString("audio-spdif", direct ? HdmiCodecs : "") >= 0;
         Command("ao-reload");
+        return ok;
     }
 
     public void SetHardwareDecoding(bool on) => SetString("hwdec", on ? "auto-safe" : "no");
