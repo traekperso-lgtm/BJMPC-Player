@@ -7,6 +7,29 @@ int checks = 0, fails = 0;
 void Check(bool ok, string what) { checks++; if (!ok) { fails++; Console.WriteLine("ECHEC : " + what); } }
 QueueItem I(string n) => new(n + ".mp3");
 
+// Bibliothèque et échec pendant la sérialisation
+{
+    var unique = MediaIndex.UniquePaths(new[] { "A.mp3", "a.mp3", "B.mp3" });
+    Check(unique.SequenceEqual(new[] { "A.mp3", "B.mp3" }), "bibliothèque sans doublons");
+    var dir = Directory.CreateTempSubdirectory();
+    try
+    {
+        var path = Path.Combine(dir.FullName, "index.json");
+        MediaIndex.Save(path, new[] { 1 });
+        MediaIndex.Save(path, new[] { 2 });
+        static IEnumerable<int> Broken()
+        {
+            yield return 3;
+            throw new IOException("Simulation");
+        }
+        try { MediaIndex.Save(path, Broken()); }
+        catch (IOException) { }
+        Check(File.ReadAllText(path) == "[2]", "ancien cache conservé après erreur");
+        Check(Directory.GetFiles(dir.FullName).Length == 1, "nettoyage du temporaire");
+    }
+    finally { dir.Delete(true); }
+}
+
 // ---------------------------------------------------------------- file d'attente
 {
     var q = new PlayQueue(seed: 1);
