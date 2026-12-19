@@ -17,6 +17,7 @@ public sealed class MpvOptions
     public string? WatchLaterDirectory { get; set; }
     public string SubtitleLanguages { get; set; } = "fr,fre,fra,en,eng";
     public string AudioLanguages { get; set; } = "fr,fre,fra";
+    public bool DirectAudio { get; set; }
     public bool HdmiDirect { get; set; }
     public bool NormalizeVolume { get; set; }
     public double Volume { get; set; } = 80;
@@ -96,13 +97,19 @@ public sealed class MpvPlayer : IDisposable
         }
         Opt("vo", o.VideoOutput ? "gpu-next,gpu,direct3d" : "null");
         Opt("hwdec", o.HardwareDecoding ? "auto-safe" : "no");
+        // Conserver la résolution du décodeur. Le rendu adapte seulement l’image à la surface.
+        Opt("hwdec-software-fallback", "yes");
+        Opt("target-colorspace-hint", "auto");
+        Opt("tone-mapping", "auto");
+        if (OperatingSystem.IsWindows()) Opt("d3d11-output-format", "auto");
         Opt("ao", o.AudioOutput ? (OperatingSystem.IsWindows() ? "wasapi" : "") : "null");
         Opt("audio-exclusive", o.Exclusive ? "yes" : "no");
         Opt("audio-device", string.IsNullOrEmpty(o.AudioDevice) ? "auto" : o.AudioDevice);
-        if (o.HdmiDirect && o.Exclusive)
+        if (o.DirectAudio)
         {
-            Opt("audio-channels", "auto");
-            Opt("audio-spdif", HdmiCodecs);
+            Opt("replaygain", "no");
+            if (o.Exclusive) Opt("audio-channels", "auto");
+            if (o.Exclusive && o.HdmiDirect) Opt("audio-spdif", HdmiCodecs);
         }
         Opt("volume-max", "150");
         Opt("volume", o.Volume.ToString(CultureInfo.InvariantCulture));
@@ -118,7 +125,7 @@ public sealed class MpvPlayer : IDisposable
             Directory.CreateDirectory(o.WatchLaterDirectory);
             Opt("watch-later-dir", o.WatchLaterDirectory);
         }
-        if (o.NormalizeVolume && !o.HdmiDirect) Opt("af", NormalizeFilter);
+        if (o.NormalizeVolume && !o.DirectAudio) Opt("af", NormalizeFilter);
 
         int r = LibMpv.mpv_initialize(_ctx);
         if (r < 0) throw new InvalidOperationException("libmpv : initialisation impossible (" + LibMpv.ErrorString(r) + ")");
@@ -171,14 +178,14 @@ public sealed class MpvPlayer : IDisposable
 
     public const string HdmiCodecs = "ac3,eac3,dts-hd,truehd";
 
-    public bool ApplyAudioSettings(bool exclusive, string device, bool normalize, bool hdmiDirect = false)
+    public bool ApplyAudioSettings(bool exclusive, string device, bool normalize, bool directAudio = false, bool hdmiDirect = false)
     {
-        SetString("audio-exclusive", exclusive ? "yes" : "no");
-        SetString("audio-device", string.IsNullOrEmpty(device) ? "auto" : device);
-        bool direct = exclusive && hdmiDirect;
-        bool ok = SetString("af", normalize && !hdmiDirect ? NormalizeFilter : "") >= 0;
-        ok &= SetString("audio-channels", direct ? "auto" : "auto-safe") >= 0;
-        ok &= SetString("audio-spdif", direct ? HdmiCodecs : "") >= 0;
+        bool ok = SetString("audio-exclusive", exclusive ? "yes" : "no") >= 0;
+        ok &= SetString("audio-device", string.IsNullOrEmpty(device) ? "auto" : device) >= 0;
+        ok &= SetString("af", normalize && !directAudio ? NormalizeFilter : "") >= 0;
+        if (directAudio) ok &= SetString("replaygain", "no") >= 0;
+        ok &= SetString("audio-channels", exclusive && directAudio ? "auto" : "auto-safe") >= 0;
+        ok &= SetString("audio-spdif", ok && exclusive && directAudio && hdmiDirect ? HdmiCodecs : "") >= 0;
         Command("ao-reload");
         return ok;
     }

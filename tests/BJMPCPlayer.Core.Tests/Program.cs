@@ -126,7 +126,10 @@ else
 
     using (var probe = new MpvPlayer(new MpvOptions { AudioOutput = false, VideoOutput = false, ResumePlayback = false }))
     {
-        Check(probe.ApplyAudioSettings(true, "auto", false, true), "options HDMI reconnues");
+        Check(probe.ApplyAudioSettings(true, "auto", true, true) && string.IsNullOrEmpty(probe.GetString("af"))
+            && string.IsNullOrEmpty(probe.GetString("audio-spdif")) && probe.GetString("audio-channels") == "auto",
+            "direct PCM sans filtre ni bitstream sur sortie ordinaire");
+        Check(probe.ApplyAudioSettings(true, "auto", false, true, true), "options HDMI reconnues");
         var codecs = probe.GetString("audio-spdif") ?? "";
         Check(codecs.Contains("truehd") && codecs.Contains("dts-hd") && codecs.Contains("eac3"), "flux HD demandés");
         Check(probe.ApplyAudioSettings(false, "auto", false) && string.IsNullOrEmpty(probe.GetString("audio-spdif")), "repli PCM");
@@ -139,6 +142,18 @@ else
         bool ready = SpinWait.SpinUntil(() => probe.GetLong("audio-params/channel-count") == 6 && probe.Position > 0.05, 7000);
         Console.WriteLine("Décodage de contrôle : " + probe.GetString("audio-codec") + " / " + probe.GetString("audio-params/channels"));
         Check(ready && probe.GetLong("audio-params/samplerate") == 48000, "TrueHD 5.1 décodé à 48 kHz");
+    }
+    using (var videoProbe = new MpvPlayer(new MpvOptions { AudioOutput = false, VideoOutput = false, HardwareDecoding = false, ResumePlayback = false }))
+    {
+        string clip = Path.GetFullPath("tests/Video/test-uhd-hdr10.mkv");
+        if (!File.Exists(clip)) clip = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../Video/test-uhd-hdr10.mkv"));
+        videoProbe.Load(clip);
+        bool frame = SpinWait.SpinUntil(() => videoProbe.GetLong("video-params/w") == 3840 && videoProbe.Position > 0.05, 12000);
+        var gamma = videoProbe.GetString("video-params/gamma");
+        var format = videoProbe.GetString("video-params/pixelformat");
+        Console.WriteLine($"UHD logiciel {videoProbe.GetLong("video-params/w")}x{videoProbe.GetLong("video-params/h")} {gamma} {format}");
+        Check(frame && videoProbe.GetLong("video-params/h") == 2160, "4K native en décodage logiciel");
+        Check((gamma is "pq" or "smpte2084") && format?.Contains("10") == true && videoProbe.GetString("video-params/primaries") == "bt.2020", "HEVC 10 bits HDR PQ BT.2020");
     }
     // fichier audio de 3 s généré sans dépendance
     var wav = Path.Combine(tmp, "la440.wav");

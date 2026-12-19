@@ -10,7 +10,7 @@ namespace BJMPCPlayer.Services;
 /// </summary>
 public static class AudioOutput
 {
-    public sealed record State(string DeviceName, bool IsVirtualCable, IReadOnlyList<string> OtherApps);
+    public sealed record State(string Endpoint, string DeviceName, bool IsVirtualCable, IReadOnlyList<string> OtherApps);
 
     /// <summary>État de la sortie par défaut (null si aucune sortie ou API indisponible). Appel COM : quelques ms.</summary>
     public static State? Query()
@@ -26,7 +26,7 @@ public static class AudioOutput
                     var name = FriendlyName(dev) ?? "Sortie par défaut";
                     bool cable = name.Contains("VB-Audio", StringComparison.OrdinalIgnoreCase) ||
                                  name.StartsWith("CABLE Input", StringComparison.OrdinalIgnoreCase);
-                    return new State(name, cable, AppsPlaying(dev));
+                    return new State(dev.GetId(out var id) == 0 ? id : "", name, cable, AppsPlaying(dev));
                 }
                 finally { Marshal.ReleaseComObject(dev); }
             }

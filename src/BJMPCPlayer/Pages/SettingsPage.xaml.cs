@@ -19,13 +19,12 @@ public sealed partial class SettingsPage : Page
     {
         _loading = true;
         var s = _p.Settings;
+        DirectSwitch.IsOn = s.DirectAudio;
         ExclusiveSwitch.IsOn = s.ExclusiveAudio;
         RefreshAudioOutput();
         _p.PropertyChanged += Player_PropertyChanged;
-        HdmiSwitch.IsOn = s.HdmiDirect;
-        HdmiSwitch.IsEnabled = HdmiSwitch.IsOn || (ExclusiveSwitch.IsOn && _p.ExclusiveAvailable);
-        NormalizeSwitch.IsOn = s.NormalizeVolume && !s.HdmiDirect;
-        NormalizeSwitch.IsEnabled = !s.HdmiDirect;
+        NormalizeSwitch.IsOn = s.NormalizeVolume && !s.DirectAudio;
+        NormalizeSwitch.IsEnabled = !s.DirectAudio;
         HwdecSwitch.IsOn = s.HardwareDecoding;
         ResumeSwitch.IsOn = s.ResumePlayback;
         AudioLangBox.Text = s.AudioLanguages;
@@ -49,7 +48,7 @@ public sealed partial class SettingsPage : Page
 
     private void Player_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(PlayerService.OutputName) or nameof(PlayerService.ExclusiveBlockedReason)) RefreshAudioOutput();
+        if (e.PropertyName is nameof(PlayerService.OutputId) or nameof(PlayerService.OutputName) or nameof(PlayerService.ExclusiveBlockedReason)) RefreshAudioOutput();
     }
 
     /// <summary>
@@ -61,7 +60,11 @@ public sealed partial class SettingsPage : Page
         OutputText.Text = (string.IsNullOrEmpty(_p.OutputName) ? "La sortie par défaut de Windows" : $"« {_p.OutputName} », la sortie de Windows")
             + " : changez-la dans Windows (icône haut-parleur de la barre des tâches), le lecteur la suit.";
         var reason = _p.ExclusiveBlockedReason;
-        HdmiSwitch.IsEnabled = HdmiSwitch.IsOn || (ExclusiveSwitch.IsOn && reason == null);
+        bool old = _loading;
+        _loading = true;
+        HdmiSwitch.IsOn = _p.BitstreamEnabled;
+        HdmiSwitch.IsEnabled = HdmiSwitch.IsOn || (DirectSwitch.IsOn && reason == null && !string.IsNullOrEmpty(_p.OutputId));
+        _loading = old;
         ExclusiveCard.Visibility = reason == null ? Visibility.Visible : Visibility.Collapsed;
         ExclusiveBusyCard.Visibility = reason == null ? Visibility.Collapsed : Visibility.Visible;
         if (reason != null)
@@ -73,14 +76,18 @@ public sealed partial class SettingsPage : Page
     {
         if (_loading) return;
         _loading = true;
-        if (!ExclusiveSwitch.IsOn) HdmiSwitch.IsOn = false;
-        if (HdmiSwitch.IsOn) NormalizeSwitch.IsOn = false;
-        NormalizeSwitch.IsEnabled = !HdmiSwitch.IsOn;
-        HdmiSwitch.IsEnabled = HdmiSwitch.IsOn || (ExclusiveSwitch.IsOn && _p.ExclusiveAvailable);
+        if (sender == DirectSwitch && DirectSwitch.IsOn) ExclusiveSwitch.IsOn = true;
+        if (!ExclusiveSwitch.IsOn) DirectSwitch.IsOn = false;
+        if (!DirectSwitch.IsOn) HdmiSwitch.IsOn = false;
+        if (DirectSwitch.IsOn) NormalizeSwitch.IsOn = false;
+        NormalizeSwitch.IsEnabled = !DirectSwitch.IsOn;
         _loading = false;
-        _p.Settings.HdmiDirect = HdmiSwitch.IsOn;
+        _p.Settings.DirectAudio = DirectSwitch.IsOn;
+        if (sender == HdmiSwitch || !DirectSwitch.IsOn)
+            _p.Settings.BitstreamEndpoint = HdmiSwitch.IsOn ? _p.OutputId : "";
         _p.Settings.ExclusiveAudio = ExclusiveSwitch.IsOn;
         _p.Settings.NormalizeVolume = NormalizeSwitch.IsOn;
+        RefreshAudioOutput();
         _p.ApplyAudioSettings();
     }
 

@@ -55,6 +55,9 @@ public sealed class PlayerService : INotifyPropertyChanged
     /// déjà utilisée (Spatial3D, VB-Cable, une autre application), le lecteur y joue en partagé : le son
     /// va sur la sortie qui fonctionne, mélangé par Windows, sans couper personne.
     /// </summary>
+    public string OutputId { get; private set; } = "";
+    public bool BitstreamEnabled => Settings.DirectAudio && !string.IsNullOrEmpty(OutputId)
+        && OutputId == Settings.BitstreamEndpoint;
     private string? _exclusiveBlockedReason;
     public string? ExclusiveBlockedReason { get => _exclusiveBlockedReason; private set => Set(ref _exclusiveBlockedReason, value); }
     public bool ExclusiveAvailable => ExclusiveBlockedReason == null;
@@ -79,22 +82,35 @@ public sealed class PlayerService : INotifyPropertyChanged
         try
         {
             var (st, reason) = await Task.Run(() => { var q = AudioOutput.Query(); return (q, BlockedReason(q)); });
+            bool switched = OutputId != (st?.Endpoint ?? "");
+            OutputId = st?.Endpoint ?? "";
             OutputName = st?.DeviceName ?? "";
+            if (switched)
+            {
+                _exclusiveRefused = false;
+                OnChanged(nameof(OutputId));
+            }
             bool changed = reason != ExclusiveBlockedReason;
             ExclusiveBlockedReason = reason;
             if (changed) OnChanged(nameof(ExclusiveAvailable));
             if (Mpv == null) return;
             bool isExclusive = Mpv.GetString("audio-exclusive") == "yes";
-            if (isExclusive && !EffectiveExclusive)
+            if (switched && Settings.DirectAudio)
+            {
+                Mpv.ApplyAudioSettings(EffectiveExclusive, AudioDevice, false, true, BitstreamEnabled);
+                Notice?.Invoke("Sortie modifiée. Vérifiez le format actif avec la touche I.");
+                _ = CheckAudioOutputAsync();
+            }
+            else if (isExclusive && !EffectiveExclusive)
             {
                 // la carte vient d'être prise (Spatial3D activé, autre application) : on la libère
-                Mpv.ApplyAudioSettings(false, AudioDevice, Settings.NormalizeVolume);
+                Mpv.ApplyAudioSettings(false, AudioDevice, Settings.NormalizeVolume, Settings.DirectAudio);
                 if (Settings.ExclusiveAudio)
                     Notice?.Invoke($"Mode exclusif interrompu : {reason}. Le lecteur passe en mode partagé, sur la sortie en cours.");
             }
             else if (!isExclusive && EffectiveExclusive && allowUpgrade)
             {
-                Mpv.ApplyAudioSettings(true, AudioDevice, Settings.NormalizeVolume, Settings.HdmiDirect);
+                Mpv.ApplyAudioSettings(true, AudioDevice, Settings.NormalizeVolume, Settings.DirectAudio, BitstreamEnabled);
             }
         }
         finally { _checkingOutput = false; }
@@ -151,10 +167,12 @@ public sealed class PlayerService : INotifyPropertyChanged
         }
         try
         {
+            var initial = AudioOutput.Query();
+            OutputId = initial?.Endpoint ?? "";
             Mpv = new MpvPlayer(new MpvOptions
             {
                 WindowHandle = videoWindow.ToInt64(),
-                Exclusive = Settings.ExclusiveAudio && BlockedReason(AudioOutput.Query()) == null,
+                Exclusive = Settings.ExclusiveAudio && BlockedReason(initial) == null,
                 AudioDevice = PlayerService.AudioDevice,
                 HardwareDecoding = Settings.HardwareDecoding,
                 ResumePlayback = Settings.ResumePlayback,
@@ -162,7 +180,8 @@ public sealed class PlayerService : INotifyPropertyChanged
                 SubtitleLanguages = Settings.SubtitleLanguages,
                 AudioLanguages = Settings.AudioLanguages,
                 NormalizeVolume = Settings.NormalizeVolume,
-                HdmiDirect = Settings.HdmiDirect,
+                DirectAudio = Settings.DirectAudio,
+                HdmiDirect = BitstreamEnabled,
                 Volume = Settings.Volume,
             });
         }
@@ -284,7 +303,11 @@ public sealed class PlayerService : INotifyPropertyChanged
     }
 
     public void ToggleMute() { Muted = !Muted; Mpv?.SetMute(Muted); }
-    public void SetSpeed(double s) { Mpv?.SetSpeed(s); }
+    public void SetSpeed(double s)
+    {
+        if (Settings.DirectAudio && s != 1) { Notice?.Invoke("Mode direct actif. Vitesse maintenue à 1×."); return; }
+        Mpv?.SetSpeed(s);
+    }
 
     public void ToggleShuffle()
     {
@@ -328,7 +351,8 @@ public sealed class PlayerService : INotifyPropertyChanged
     public void ApplyAudioSettings()
     {
         _exclusiveRefused = false;                // nouvel essai demandé par l'utilisateur
-        if (Mpv?.ApplyAudioSettings(EffectiveExclusive, AudioDevice, Settings.NormalizeVolume, Settings.HdmiDirect) == false)
+        if (Settings.DirectAudio) Mpv?.SetSpeed(1);
+        if (Mpv?.ApplyAudioSettings(EffectiveExclusive, AudioDevice, Settings.NormalizeVolume, Settings.DirectAudio, BitstreamEnabled) == false)
             Notice?.Invoke("Options audio refusées par le moteur. Vérifiez la sortie avec la touche I.");
         Settings.Save();
         _ = CheckAudioOutputAsync();
@@ -347,7 +371,7 @@ public sealed class PlayerService : INotifyPropertyChanged
         if (Mpv.GetString("audio-exclusive") == "yes")
         {
             _exclusiveRefused = true;
-            Mpv.ApplyAudioSettings(false, AudioDevice, Settings.NormalizeVolume);
+            Mpv.ApplyAudioSettings(false, AudioDevice, Settings.NormalizeVolume, Settings.DirectAudio);
             Notice?.Invoke("Mode exclusif impossible : la carte son est déjà utilisée par une autre application (Spatial3D par exemple). Lecture en mode partagé.");
             await Task.Delay(900);
             if (Mpv != null && string.IsNullOrEmpty(Mpv.GetString("current-ao")))

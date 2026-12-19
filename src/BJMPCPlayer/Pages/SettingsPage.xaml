@@ -28,8 +28,10 @@
             </Border>
             <Border Style="{StaticResource CardBorder}">
                 <StackPanel Spacing="6">
-                    <ToggleSwitch x:Name="HdmiSwitch" Header="Ampli HDMI — flux direct" Toggled="Audio_Toggled" />
-                    <TextBlock Text="Baissez le volume de l’ampli avant activation. Activez le mode exclusif et choisissez la sortie HDMI dans Windows. TrueHD, DTS-HD, AC-3 et E-AC-3 sont transmis si possible. Le LPCM reste en PCM. Rouvrez le média puis vérifiez la touche I et l’afficheur de l’ampli." Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+                    <ToggleSwitch x:Name="DirectSwitch" Header="Mode direct — toutes les sources" Toggled="Audio_Toggled" />
+                    <TextBlock Text="Utilise la sortie sélectionnée dans Windows. Préfère la fréquence et les canaux d’origine en exclusif. Désactive la normalisation et garde la vitesse à 1×. Pour un gain neutre en PCM, baissez le volume matériel avant de régler le lecteur à 100 %. Aucun changement automatique du volume." Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+                    <ToggleSwitch x:Name="HdmiSwitch" Header="Transmettre les flux codés à cet ampli HDMI" Toggled="Audio_Toggled" />
+                    <TextBlock Text="Option réservée aux amplis compatibles. Baissez le volume de l’ampli avant activation. Le volume logiciel peut être sans effet. TrueHD, DTS-HD, AC-3 et E-AC-3 sont transmis si possible. Le LPCM reste en PCM. Rouvrez le média puis vérifiez la touche I et l’afficheur de l’ampli." Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
             <Border x:Name="ExclusiveBusyCard" Style="{StaticResource CardBorder}" Visibility="Collapsed">
@@ -66,7 +68,7 @@
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Text="Décodage matériel" />
-                        <TextBlock Text="La carte graphique décode la vidéo (H.264, HEVC, AV1…) : moins de charge processeur." Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" TextWrapping="Wrap" />
+                        <TextBlock Text="Décodage automatique, y compris 4K. En cas d’échec, le processeur prend le relais. Désactivez pour forcer le logiciel. HDR automatique selon la sortie Windows. La touche I affiche le signal source et la cible du rendu." Style="{StaticResource CaptionTextBlockStyle}" Opacity="0.7" TextWrapping="Wrap" />
                     </StackPanel>
                     <ToggleSwitch x:Name="HwdecSwitch" Grid.Column="1" Toggled="Video_Toggled" />
                 </Grid>
