@@ -69,7 +69,7 @@ public sealed class VideoFile : LibraryItem
     protected override ThumbnailMode CoverMode => ThumbnailMode.VideosView;
 }
 
-/// <summary>Analyse des dossiers Musique / Vidéos, avec cache des étiquettes (library.json).</summary>
+/// <summary>Analyse des dossiers Musique / Vidéos, avec cache des étiquettes (bibliotheque.json).</summary>
 public sealed class LibraryService
 {
     public static LibraryService Instance { get; } = new();
@@ -90,32 +90,29 @@ public sealed class LibraryService
 
     public async Task ScanMusicAsync(AppSettings settings, IProgress<int>? progress = null)
     {
-        var files = await Task.Run(() => MusicFolders(settings).Where(Directory.Exists)
-            .SelectMany(d => SafeEnumerate(d)).Where(MediaFormats.IsAudio).ToList());
-
-        var cache = LoadCache();
-        var result = new List<Song>();
-        var todo = new List<string>();
-        foreach (var f in files)
+        var (result, todo) = await Task.Run(() =>
         {
-            long stamp = File.GetLastWriteTimeUtc(f).Ticks;
-            if (cache.TryGetValue(f, out var c) && c.Stamp == stamp) result.Add(c);
-            else todo.Add(f);
-        }
-        int done = 0;
-        using var gate = new SemaphoreSlim(8);
-        var tasks = todo.Select(async f =>
-        {
-            await gate.WaitAsync();
-            try
+            var files = MediaIndex.UniquePaths(MusicFolders(settings).Where(Directory.Exists)
+                .SelectMany(d => SafeEnumerate(d)).Where(MediaFormats.IsAudio));
+            var cache = LoadCache();
+            var cached = new List<Song>();
+            var pending = new List<string>();
+            foreach (var f in files)
             {
-                var song = await ReadSongAsync(f);
-                lock (result) result.Add(song);
-                if (Interlocked.Increment(ref done) % 50 == 0) progress?.Report(done);
+                if (cache.TryGetValue(f, out var c) && c.Stamp == File.GetLastWriteTimeUtc(f).Ticks)
+                    cached.Add(c);
+                else pending.Add(f);
             }
-            finally { gate.Release(); }
+            return (cached, pending);
         });
-        await Task.WhenAll(tasks);
+        int done = 0;
+        await Parallel.ForEachAsync(todo, new ParallelOptions { MaxDegreeOfParallelism = 8 }, async (f, _) =>
+        {
+            var song = await ReadSongAsync(f);
+            lock (result) result.Add(song);
+            int count = Interlocked.Increment(ref done);
+            if (count % 50 == 0) progress?.Report(count);
+        });
 
         Songs = result.OrderBy(s => s.Artist, StringComparer.CurrentCultureIgnoreCase)
                       .ThenBy(s => s.Album, StringComparer.CurrentCultureIgnoreCase)
@@ -124,19 +121,18 @@ public sealed class LibraryService
                       .Select(g => new Album { Name = g.Key.Album.Length > 0 ? g.Key.Album : "Album inconnu", Artist = g.Key.Artist, Songs = g.OrderBy(s => s.Track).ToList() })
                       .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         MusicScanned = true;
-        SaveCache(Songs);
+        var snapshot = Songs;
+        await Task.Run(() => SaveCache(snapshot));
     }
 
     public async Task ScanVideosAsync(AppSettings settings)
     {
-        var files = await Task.Run(() => VideoFolders(settings).Where(Directory.Exists)
-            .SelectMany(d => SafeEnumerate(d)).Where(MediaFormats.IsVideo)
+        var files = await Task.Run(() => MediaIndex.UniquePaths(VideoFolders(settings).Where(Directory.Exists)
+            .SelectMany(d => SafeEnumerate(d)).Where(MediaFormats.IsVideo))
             .OrderByDescending(File.GetLastWriteTimeUtc).ToList());
         var list = files.Select(f => new VideoFile { Path = f, Name = System.IO.Path.GetFileNameWithoutExtension(f) }).ToList();
-        using var gate = new SemaphoreSlim(8);
-        await Task.WhenAll(list.Select(async v =>
+        await Parallel.ForEachAsync(list, new ParallelOptions { MaxDegreeOfParallelism = 8 }, async (v, _) =>
         {
-            await gate.WaitAsync();
             try
             {
                 var file = await StorageFile.GetFileFromPathAsync(v.Path);
@@ -145,8 +141,7 @@ public sealed class LibraryService
                 v.Details = (vp.Width > 0 ? $"{vp.Width}×{vp.Height} · " : "") + TimeFormat.Clock(v.Duration);
             }
             catch { v.Details = System.IO.Path.GetExtension(v.Path).TrimStart('.').ToUpperInvariant(); }
-            finally { gate.Release(); }
-        }));
+        });
         Videos = list;
         VideosScanned = true;
     }
@@ -191,7 +186,8 @@ public sealed class LibraryService
         {
             if (!File.Exists(CachePath)) return new();
             var list = JsonSerializer.Deserialize<List<CachedSong>>(File.ReadAllText(CachePath)) ?? new();
-            return list.ToDictionary(c => c.Path, c => new Song
+            return list.DistinctBy(c => c.Path, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(c => c.Path, c => new Song
             {
                 Path = c.Path, Title = c.Title, Artist = c.Artist, Album = c.Album, AlbumArtist = c.AlbumArtist,
                 Track = c.Track, Year = c.Year, Duration = c.Duration, Stamp = c.Stamp,
@@ -205,9 +201,9 @@ public sealed class LibraryService
         try
         {
             Directory.CreateDirectory(AppSettings.Directory);
-            File.WriteAllText(CachePath, JsonSerializer.Serialize(songs.Select(s =>
-                new CachedSong(s.Path, s.Title, s.Artist, s.Album, s.AlbumArtist, s.Track, s.Year, s.Duration, s.Stamp))));
+            MediaIndex.Save(CachePath, songs.Select(s =>
+                new CachedSong(s.Path, s.Title, s.Artist, s.Album, s.AlbumArtist, s.Track, s.Year, s.Duration, s.Stamp)));
         }
-        catch { }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Cache indisponible ({ex.GetType().Name})"); }
     }
 }
